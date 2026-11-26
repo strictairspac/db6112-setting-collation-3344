@@ -3,7 +3,7 @@ from time import time
 
 from sqlalchemy import select, update
 
-from src.config.resources import engine
+from src.config.resources import engine, standby_engine
 from src.constants.job_state import JobState
 from src.domain import scenario
 from src.models.cases import cases
@@ -25,7 +25,11 @@ def service_one():
             return False
         payload = db.scalar(select(cases.c.payload).where(cases.c.id == task["case_id"]))
         try:
-            result = scenario.run(payload, task["parameter"], db)
+            if standby_engine is engine:
+                result = scenario.run(payload, task["parameter"], db)
+            else:
+                with standby_engine.begin() as standby_db:
+                    result = scenario.run(payload, task["parameter"], db, standby_db)
             output = {"status": JobState.DONE, "result": result, "digest": content_digest(result)}
         except Exception as exc:
             # Let the failed database transaction roll back before persisting the error.

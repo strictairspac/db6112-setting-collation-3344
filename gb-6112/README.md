@@ -41,6 +41,39 @@ docker compose up -d --build --wait
 
 选用「setting-tickets-north-1124.json」对应的演示资料，保存一份复演资料，再以默认参数 6 提交。worker 保存结果摘要、业务明细和 SHA-256。复核员登录后在「改号交接」签署。
 
+## 主库/备用库共用改号单
+
+旺季启用备用库后，同一卷要同时按两边的实际判重规则试写，但制签组只接收一张改号单：
+
+- 主库、备用库的等价类分别构成二分图两侧，每张工票是一条边；保留票不能共享任一等价类，因此最多保留数等于最大匹配，`需改号 = 票数 - 最大匹配数`，这是能做到的最少改号张数。
+- 别名仍使用固定序列 `R-<工票ID>`、`R-<工票ID>-2`、`R-<工票ID>-3`……，候选必须同时被两边 MySQL 唯一索引接受。默认主库规则为 `utf8mb4_0900_ai_ci`，备用库为 `utf8mb4_0900_as_ci`；可用 `PRIMARY_COLLATION`、`STANDBY_COLLATION` 覆盖。Compose 另启 `standby-db`，未配置 `STANDBY_DATABASE_URL` 时则在同一 MySQL 中用两套排序规则临时表演示。
+- 最少改号数超过「本次允许改号张数」时，整单状态为 `budget_hold`，只列待处理票，不生成可交接单号，复核签署和导出闸均关闭。
+- 每张改号单的快照存 `dual_orders.snapshot`。一边中断后用同一单号调用 resume/verify，已在 `checked_ids` 中的票不重复验；另一边已验的 `verified + order_hash + rule_version` 结论继续有效。
+- 某一边调用规则更新后，只清空该边的旧检查点并置为 `stale`；另一边不受影响。两边都针对同一 `order_hash` 验讫后，`can_handoff=true`，才能生成/下载交接单。
+
+纯领域状态机在 `backend/src/domain/dual.py`，真实 MySQL 双表试写在 `backend/src/domain/dual_collation.py`。HTTP 入口为：
+
+```text
+POST /dual-orders                         # 直接提交 {payload, parameter}
+POST /cases/{case_id}/dual-orders          # 从已登记资料建单
+GET  /dual-orders/{order_id}
+POST /dual-orders/{order_id}/verify        # body: {side, rule_version?, fail_after?}
+POST /dual-orders/{order_id}/resume        # 同一续验入口
+POST /dual-orders/{order_id}/rule          # body: {side, rule_version}
+POST /dual-orders/{order_id}/invalidate    # body: {side, reason?}
+POST /dual-orders/{order_id}/handoff
+GET  /dual-orders/{order_id}/handoff       # 闸通过后下载 JSON
+```
+
+`side` 接受 `primary`/`standby`、`main`/`backup` 或 `主库`/`备用库`。资料页底部有「双库试写与共用改号单」面板，可演练验一张即中断、恢复、更新本边规则和导出交接。
+
+无外部依赖的纯规则测试可运行：
+
+```sh
+cd backend
+python3 -I -m unittest tests.test_dual -v
+```
+
 ## 开发说明
 
 | 部分 | 实现 |

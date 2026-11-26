@@ -42,6 +42,10 @@ def export(run_id: int):
         run = runs.get(db, run_id)
         if run["status"] != JobState.DONE:
             raise HTTPException(409, "没有可导出的执行结果")
+        result = run.get("result") or {}
+        dual = result.get("dual") or {}
+        if result.get("handoff_ready") is False or (dual and dual.get("status") not in (None, "verified")):
+            raise HTTPException(409, "主库和备用库尚未验过同一张改号单，暂不能导出交接单")
         run["review"] = reviews.get(db, run_id)
     return Response(canonical_json(run), media_type="application/json", headers={
         "Content-Disposition": f"attachment; filename=evidence-{run_id}.json",

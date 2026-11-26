@@ -2,6 +2,7 @@ import { api } from "../api/workbench.js";
 import { errorText, field } from "../components/common/fields.js";
 import { empty, pageHeading, section } from "../components/common/panel.js";
 import { resultTable } from "../components/common/table.js";
+import { status } from "../components/common/status.js";
 import { submit } from "../hooks/submit.js";
 import { el } from "../utils/dom.js";
 import { cell, download, time } from "../utils/format.js";
@@ -17,6 +18,20 @@ function reviewForm(id, saved) {
 function signature(review) {
   return el("div", {"data-testid": "reviewed", class: "signature"},
     el("strong", {}, `已签署 · ${review.actor}`), el("p", {}, review.note), el("time", {}, time(review.created_at)));
+}
+
+function dualVerification(result) {
+  const dual = result?.dual;
+  if (!dual?.sides) return null;
+  const labels = {primary: "主库", standby: "备用库"};
+  return section("双库验号", table(["库别", "状态", "规则版本", "进度", "说明"],
+    Object.entries(dual.sides).map(([side, item]) => [
+      labels[side] || side,
+      status(item.status === "verified" && item.order_hash === dual.order_hash ? "verified" : item.status),
+      item.rule_version,
+      `${item.checked_ids?.length || 0}/${dual.items?.length || 0}`,
+      item.error || (item.status === "verified" ? "同一张改号单已验讫" : "尚未验讫"),
+    ]), "双库验号状态"));
 }
 
 export async function evidencePage(config, user, route) {
@@ -48,8 +63,11 @@ export async function evidencePage(config, user, route) {
   return el("div", {class: "page evidence"},
     pageHeading(config.modules[3], run.case_title, button),
     issue, options,
-    el("section", {class: "feature evidence-summary"}, el("div", {}, el("h2", {}, "批次判定"), el("p", {}, run.result.summary)),
+    el("section", {class: "feature evidence-summary"}, el("div", {}, el("h2", {}, "批次判定"),
+      el("p", {}, run.result.summary),
+      run.result.verification_summary ? el("p", {}, run.result.verification_summary) : null),
       el("details", {}, el("summary", {}, "证据摘要"), el("code", {}, run.digest))),
+    dualVerification(run.result),
     el("dl", {class: "metrics"}, Object.entries(run.result.metrics).map(([label, value]) =>
       el("div", {}, el("dt", {}, label), el("dd", {}, cell(value))))),
     section("业务结果明细", run.result.rows.length ? resultTable(run.result.rows) : empty("此批次无明细。")),

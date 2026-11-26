@@ -115,3 +115,14 @@ td a[aria-current=true] { font-weight: 750; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.dual-panel { margin-top: 18px; }
+.dual-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 12px 0; }
+.dual-side { border: 1px solid color-mix(in srgb, var(--line, #d8d2c4) 80%, transparent); border-radius: 12px; padding: 12px; background: color-mix(in srgb, var(--panel, #fffaf0) 88%, transparent); }
+.dual-side.is-verified { border-color: #4f7a4f; }
+.dual-side header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dual-progress { margin: 8px 0; font-variant-numeric: tabular-nums; }
+.dual-side-message { min-height: 2.5em; margin: 6px 0; color: var(--muted, #6b6256); }
+.rule-update { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 8px; }
+.dual-order-head { display: grid; gap: 6px; margin-bottom: 10px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

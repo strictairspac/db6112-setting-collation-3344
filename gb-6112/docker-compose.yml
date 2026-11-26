@@ -4,6 +4,9 @@ x-app: &app
   env_file: [.env]
   environment:
     DATABASE_URL: "mysql+pymysql://workbench:${DB_PASSWORD:-WorkbenchLocal23}@db:3306/workbench"
+    STANDBY_DATABASE_URL: "mysql+pymysql://workbench:${DB_PASSWORD:-WorkbenchLocal23}@standby-db:3306/workbench"
+    PRIMARY_COLLATION: "${PRIMARY_COLLATION:-utf8mb4_0900_ai_ci}"
+    STANDBY_COLLATION: "${STANDBY_COLLATION:-utf8mb4_0900_as_ci}"
     REDIS_URL: redis://redis:6379/0
     JWT_SECRET: ${JWT_SECRET:-local-demo-replace-with-a-random-secret-20261124}
     DEMO_PASSWORD: ${DEMO_PASSWORD:-Demo-DbWorkbench-2026}
@@ -29,6 +32,7 @@ services:
     ports: ["127.0.0.1:${BACKEND_PORT:-19313}:8000"]
     depends_on:
       db: {condition: service_healthy}
+      standby-db: {condition: service_healthy}
       redis: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
@@ -41,6 +45,7 @@ services:
     command: ["python", "-m", "src.worker"]
     depends_on:
       db: {condition: service_healthy}
+      standby-db: {condition: service_healthy}
       redis: {condition: service_healthy}
       backend: {condition: service_healthy}
     healthcheck:
@@ -63,6 +68,22 @@ services:
       interval: 2s
       timeout: 4s
       retries: 60
+  standby-db:
+    container_name: ${COMPOSE_PROJECT_NAME:-db6112-setting-collation}-standby-db
+    image: mysql:8.0
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_as_ci"]
+    environment:
+      MYSQL_DATABASE: workbench
+      MYSQL_USER: workbench
+      MYSQL_PASSWORD: ${DB_PASSWORD:-WorkbenchLocal23}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-WorkbenchLocal23}
+    ports: ["127.0.0.1:${STANDBY_DB_PORT:-17814}:3306"]
+    volumes: ["standby_database:/var/lib/mysql"]
+    healthcheck:
+      test: ['CMD-SHELL', 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u workbench -D workbench -Nse "select 1"']
+      interval: 2s
+      timeout: 4s
+      retries: 60
   redis:
     container_name: ${COMPOSE_PROJECT_NAME:-db6112-setting-collation}-redis
     image: redis:7-alpine
@@ -74,5 +95,6 @@ services:
       retries: 25
 volumes:
   database:
+  standby_database:
   redis:
   evidence:
